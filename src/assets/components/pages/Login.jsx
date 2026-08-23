@@ -1,128 +1,234 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { supabase } from './service/supabase.js'
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { supabase } from "./service/supabase.js";
+
+
+import logo from "./service/style/logo.jpeg";
 
 function Login() {
-  const navigate = useNavigate()
+  const navigate = useNavigate();
 
-  const [email, setEmail] = useState('')
-  const [senha, setSenha] = useState('')
-  const [erro, setErro] = useState('')
-  const [carregando, setCarregando] = useState(false)
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
+  const [erro, setErro] = useState("");
+  const [entrando, setEntrando] = useState(false);
 
   async function entrar(e) {
-    e.preventDefault()
+    e.preventDefault();
 
-    setErro('')
+    setErro("");
 
     if (!email || !senha) {
-      setErro('Preencha o e-mail e a senha.')
-      return
+      setErro("Preencha seu e-mail e sua senha.");
+      return;
     }
 
-    setCarregando(true)
+    setEntrando(true);
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password: senha,
-      })
+      });
 
-      console.log('Resultado do login:', data)
-      console.log('Erro do login:', error)
+      console.log("Resultado do login:", data);
 
       if (error) {
-        throw error
+        console.error("Erro do login:", error);
+
+        if (error.message === "Invalid login credentials") {
+          setErro("E-mail ou senha incorretos.");
+        } else {
+          setErro(error.message);
+        }
+
+        setEntrando(false);
+        return;
       }
 
-      if (!data.session) {
-        setErro('Login realizado, mas nenhuma sessão foi criada.')
-        return
+      if (data?.user) {
+        navigate("/home", { replace: true });
       }
-
-      navigate('/home')
-
     } catch (error) {
-      console.error('Erro completo do login:', error)
-
-      setErro(error.message || 'Erro ao fazer login.')
-    } finally {
-      setCarregando(false)
+      console.error("Erro completo:", error);
+      setErro("Não foi possível realizar o login.");
+      setEntrando(false);
     }
   }
 
   return (
-    <div
-      style={{
-        maxWidth: '400px',
-        margin: '80px auto',
-        padding: '30px',
-      }}
-    >
-      <h1>Login</h1>
+    <main className="auth-page">
 
-      <form onSubmit={entrar}>
+      {/* LADO DA MARCA */}
+      <section className="auth-brand">
 
-        <div style={{ marginBottom: '15px' }}>
-          <label>E-mail</label>
+        <div className="brand-content">
 
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Digite seu e-mail"
-            style={{
-              display: 'block',
-              width: '100%',
-              padding: '10px',
-              marginTop: '5px',
-              boxSizing: 'border-box',
-            }}
+          <img
+            src={logo}
+            alt="Chronos"
+            className="auth-logo"
           />
-        </div>
 
-        <div style={{ marginBottom: '15px' }}>
-          <label>Senha</label>
+          <div className="brand-line"></div>
 
-          <input
-            type="password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            placeholder="Digite sua senha"
-            style={{
-              display: 'block',
-              width: '100%',
-              padding: '10px',
-              marginTop: '5px',
-              boxSizing: 'border-box',
-            }}
-          />
-        </div>
+          <h1>
+            Reserve seu tempo.
+            <br />
+            Use seu potencial.
+          </h1>
 
-        {erro && (
-          <p style={{ color: 'red' }}>
-            {erro}
+          <p>
+            Sistema inteligente de gerenciamento e reserva
+            dos laboratórios de informática.
           </p>
-        )}
 
-        <button
-          type="submit"
-          disabled={carregando}
-        >
-          {carregando ? 'Entrando...' : 'Entrar'}
-        </button>
+          <div className="brand-info">
+            <span>CHRONOS</span>
+            <span>•</span>
+            <span>LABORATÓRIO DE INFORMÁTICA</span>
+          </div>
 
-      </form>
+        </div>
 
-      <div style={{ marginTop: '20px' }}>
-        <p>Não possui cadastro?</p>
+        <div className="brand-decoration decoration-one"></div>
+        <div className="brand-decoration decoration-two"></div>
 
-        <Link to="/cadastro">
-          <button>Criar conta</button>
-        </Link>
-      </div>
-    </div>
-  )
+      </section>
+
+
+      {/* LADO DO LOGIN */}
+      <section className="auth-form-area">
+
+        <div className="auth-card">
+
+          <div className="mobile-logo">
+            <img src={logo} alt="Chronos" />
+          </div>
+
+          <div className="auth-header">
+
+            <span className="auth-eyebrow">
+              ÁREA DO PROFESSOR
+            </span>
+
+            <h2>
+              Bem-vindo de volta
+            </h2>
+
+            <p>
+              Entre na sua conta para acessar seus laboratórios.
+            </p>
+
+          </div>
+
+
+          <form onSubmit={entrar}>
+
+            <div className="form-group">
+
+              <label htmlFor="email">
+                E-mail
+              </label>
+
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="professor@escola.com"
+                autoComplete="email"
+              />
+
+            </div>
+
+
+            <div className="form-group">
+
+              <div className="label-row">
+
+                <label htmlFor="senha">
+                  Senha
+                </label>
+
+              </div>
+
+              <input
+                id="senha"
+                type="password"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                placeholder="Digite sua senha"
+                autoComplete="current-password"
+              />
+
+            </div>
+
+
+            {erro && (
+              <div className="auth-error">
+                <span>!</span>
+                <p>{erro}</p>
+              </div>
+            )}
+
+
+            <button
+              type="submit"
+              className="auth-button"
+              disabled={entrando}
+            >
+              {entrando ? (
+                <>
+                  <span className="button-spinner"></span>
+                  Entrando...
+                </>
+              ) : (
+                "Entrar"
+              )}
+            </button>
+
+          </form>
+
+
+          <div className="auth-divider">
+            <span>ou</span>
+          </div>
+
+
+          <div className="register-box">
+
+            <div>
+              <strong>
+                Ainda não possui uma conta?
+              </strong>
+
+              <p>
+                Cadastre-se para começar a utilizar o Chronos.
+              </p>
+            </div>
+
+            <Link
+              to="/cadastro"
+              className="register-button"
+            >
+              Criar conta
+            </Link>
+
+          </div>
+
+
+          <div className="auth-footer">
+            <span>Chronos</span>
+            <span>© 2026</span>
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+  );
 }
 
-export default Login
+export default Login;
