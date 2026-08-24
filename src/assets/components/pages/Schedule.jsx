@@ -6,8 +6,8 @@ function Schedule() {
   const navigate = useNavigate();
 
   const [professor, setProfessor] = useState(null);
-
-  const [opcoes, setOpcoes] = useState([]);
+  const [turmas, setTurmas] = useState([]);
+  const [disciplinas, setDisciplinas] = useState([]);
   const [laboratorios, setLaboratorios] = useState([]);
 
   const [laboratorio, setLaboratorio] = useState("");
@@ -64,11 +64,9 @@ function Schedule() {
       setCarregando(true);
       setErro("");
 
-      /*
-       * ============================================================
-       * 1. USUÁRIO LOGADO
-       * ============================================================
-       */
+      // ============================================================
+      // 1. USUÁRIO LOGADO
+      // ============================================================
 
       const {
         data: { user },
@@ -84,11 +82,9 @@ function Schedule() {
         return;
       }
 
-      /*
-       * ============================================================
-       * 2. PROFESSOR
-       * ============================================================
-       */
+      // ============================================================
+      // 2. PROFESSOR
+      // ============================================================
 
       const {
         data: professorData,
@@ -105,11 +101,9 @@ function Schedule() {
 
       setProfessor(professorData);
 
-      /*
-       * ============================================================
-       * 3. LABORATÓRIOS
-       * ============================================================
-       */
+      // ============================================================
+      // 3. LABORATÓRIOS
+      // ============================================================
 
       const {
         data: laboratoriosData,
@@ -125,75 +119,34 @@ function Schedule() {
 
       setLaboratorios(laboratoriosData || []);
 
-      /*
-       * ============================================================
-       * 4. RELACIONAMENTOS PROFESSOR -> TURMA -> DISCIPLINA
-       *
-       * IMPORTANTE:
-       * Não fazemos mais:
-       *
-       * turmas (...)
-       * disciplinas (...)
-       *
-       * diretamente no select.
-       *
-       * Buscamos cada tabela separadamente para evitar problemas
-       * com relacionamentos do Supabase.
-       * ============================================================
-       */
+      // ============================================================
+      // 4. TURMAS DO PROFESSOR
+      //
+      // professor_turma serve somente para descobrir
+      // quais turmas pertencem ao professor.
+      //
+      // disciplina_id NÃO é usado aqui.
+      // ============================================================
 
       const {
         data: professorTurmasData,
         error: professorTurmasError,
       } = await supabase
         .from("professor_turma")
-        .select(`
-          id,
-          professor_id,
-          turma_id,
-          disciplina_id
-        `)
+        .select("turma_id")
         .eq("professor_id", professorData.id);
 
       if (professorTurmasError) {
         throw professorTurmasError;
       }
 
-      const registros = professorTurmasData || [];
-
-      /*
-       * ============================================================
-       * 5. PEGAR IDS DAS TURMAS
-       * ============================================================
-       */
-
       const turmaIds = [
         ...new Set(
-          registros
+          (professorTurmasData || [])
             .map((item) => item.turma_id)
             .filter(Boolean)
         ),
       ];
-
-      /*
-       * ============================================================
-       * 6. PEGAR IDS DAS DISCIPLINAS
-       * ============================================================
-       */
-
-      const disciplinaIds = [
-        ...new Set(
-          registros
-            .map((item) => item.disciplina_id)
-            .filter(Boolean)
-        ),
-      ];
-
-      /*
-       * ============================================================
-       * 7. BUSCAR TURMAS
-       * ============================================================
-       */
 
       let turmasData = [];
 
@@ -213,11 +166,49 @@ function Schedule() {
         turmasData = data || [];
       }
 
-      /*
-       * ============================================================
-       * 8. BUSCAR DISCIPLINAS
-       * ============================================================
-       */
+      turmasData.sort((a, b) =>
+        String(a.nome).localeCompare(
+          String(b.nome),
+          "pt-BR",
+          { numeric: true }
+        )
+      );
+
+      setTurmas(turmasData);
+
+      // ============================================================
+      // 5. DISCIPLINAS DO PROFESSOR
+      //
+      // professor_disciplina é independente da turma.
+      //
+      // Isso permite:
+      //
+      // 3º B + Matemática
+      // 3º B + Português
+      // 3º B + Banco de Dados
+      //
+      // por exemplo.
+      // ============================================================
+
+      const {
+        data: professorDisciplinasData,
+        error: professorDisciplinasError,
+      } = await supabase
+        .from("professor_disciplina")
+        .select("disciplina_id")
+        .eq("professor_id", professorData.id);
+
+      if (professorDisciplinasError) {
+        throw professorDisciplinasError;
+      }
+
+      const disciplinaIds = [
+        ...new Set(
+          (professorDisciplinasData || [])
+            .map((item) => item.disciplina_id)
+            .filter(Boolean)
+        ),
+      ];
 
       let disciplinasData = [];
 
@@ -237,74 +228,36 @@ function Schedule() {
         disciplinasData = data || [];
       }
 
-      /*
-       * ============================================================
-       * 9. CRIAR MAPAS PARA FACILITAR O ACESSO
-       * ============================================================
-       */
+      disciplinasData.sort((a, b) => {
+        const prioridadeA =
+          Number(a.prioridade) || 0;
 
-      const turmasMap = new Map(
-        turmasData.map((item) => [
-          String(item.id),
-          item,
-        ])
-      );
+        const prioridadeB =
+          Number(b.prioridade) || 0;
 
-      const disciplinasMap = new Map(
-        disciplinasData.map((item) => [
-          String(item.id),
-          item,
-        ])
-      );
+        if (prioridadeB !== prioridadeA) {
+          return prioridadeB - prioridadeA;
+        }
 
-      /*
-       * ============================================================
-       * 10. MONTAR AS OPÇÕES FINAIS
-       * ============================================================
-       */
-
-      const opcoesMontadas = registros
-        .map((item) => ({
-          ...item,
-
-          turmaObjeto:
-            turmasMap.get(String(item.turma_id)) || null,
-
-          disciplinaObjeto:
-            disciplinasMap.get(String(item.disciplina_id)) || null,
-        }))
-        .filter(
-          (item) =>
-            item.turmaObjeto &&
-            item.disciplinaObjeto
+        return String(a.nome).localeCompare(
+          String(b.nome),
+          "pt-BR"
         );
+      });
 
+      setDisciplinas(disciplinasData);
+
+      // ============================================================
+      // LOGS PARA CONFERÊNCIA
+      // ============================================================
+
+      console.log("Professor:", professorData);
+      console.log("Turmas:", turmasData);
+      console.log("Disciplinas:", disciplinasData);
       console.log(
-        "Professor:",
-        professorData
+        "Laboratórios:",
+        laboratoriosData || []
       );
-
-      console.log(
-        "Professor/Turma:",
-        registros
-      );
-
-      console.log(
-        "Turmas:",
-        turmasData
-      );
-
-      console.log(
-        "Disciplinas:",
-        disciplinasData
-      );
-
-      console.log(
-        "Opções finais:",
-        opcoesMontadas
-      );
-
-      setOpcoes(opcoesMontadas);
     } catch (error) {
       console.error(
         "Erro ao carregar dados:",
@@ -320,95 +273,24 @@ function Schedule() {
     }
   }
 
-  /*
-   * ================================================================
-   * TURMAS DISPONÍVEIS
-   * ================================================================
-   */
-
-  const turmasDisponiveis = [
-    ...new Map(
-      opcoes
-        .filter((item) => item.turmaObjeto)
-        .map((item) => [
-          String(item.turma_id),
-          item.turmaObjeto,
-        ])
-    ).values(),
-  ].sort((a, b) =>
-    a.nome.localeCompare(
-      b.nome,
-      "pt-BR"
-    )
-  );
-
-  /*
-   * ================================================================
-   * DISCIPLINAS DISPONÍVEIS PARA A TURMA SELECIONADA
-   * ================================================================
-   */
-
-  const disciplinasDisponiveis = [
-    ...new Map(
-      opcoes
-        .filter(
-          (item) =>
-            String(item.turma_id) ===
-              String(turma) &&
-            item.disciplinaObjeto
-        )
-        .map((item) => [
-          String(item.disciplina_id),
-          item.disciplinaObjeto,
-        ])
-    ).values(),
-  ].sort((a, b) => {
-    const prioridadeA =
-      Number(a.prioridade) || 0;
-
-    const prioridadeB =
-      Number(b.prioridade) || 0;
-
-    if (
-      prioridadeB !==
-      prioridadeA
-    ) {
-      return (
-        prioridadeB -
-        prioridadeA
-      );
-    }
-
-    return a.nome.localeCompare(
-      b.nome,
-      "pt-BR"
-    );
-  });
-
-  /*
-   * ================================================================
-   * SELECIONAR TURMA
-   * ================================================================
-   */
+  // ================================================================
+  // SELECIONAR TURMA
+  // ================================================================
 
   function selecionarTurma(valor) {
     setTurma(valor);
 
-    /*
-     * Sempre limpa a disciplina quando
-     * a turma muda.
-     */
-    setDisciplina("");
+    // IMPORTANTE:
+    // A disciplina NÃO é apagada por causa da turma.
+    // Ela é independente da turma.
 
     setMensagem("");
     setErro("");
   }
 
-  /*
-   * ================================================================
-   * RESERVAR LABORATÓRIO
-   * ================================================================
-   */
+  // ================================================================
+  // RESERVAR
+  // ================================================================
 
   async function reservar(e) {
     e.preventDefault();
@@ -416,9 +298,9 @@ function Schedule() {
     setMensagem("");
     setErro("");
 
-    /*
-     * VALIDAÇÃO
-     */
+    // ============================================================
+    // VALIDAÇÃO
+    // ============================================================
 
     if (
       !laboratorio ||
@@ -427,53 +309,56 @@ function Schedule() {
       !turma ||
       !disciplina
     ) {
-      setErro(
-        "Preencha todos os campos."
-      );
+      setErro("Preencha todos os campos.");
       return;
     }
 
     if (!professor) {
-      setErro(
-        "Professor não encontrado."
-      );
+      setErro("Professor não encontrado.");
       return;
     }
 
-    /*
-     * HORÁRIO
-     */
+    // ============================================================
+    // VALIDAR HORÁRIO
+    // ============================================================
 
-    const horarioSelecionado =
-      horarios.find(
-        (item) =>
-          item.nome === horario
-      );
+    const horarioSelecionado = horarios.find(
+      (item) => item.nome === horario
+    );
 
     if (!horarioSelecionado) {
+      setErro("Horário inválido.");
+      return;
+    }
+
+    // ============================================================
+    // CONFIRMAR QUE A TURMA PERTENCE AO PROFESSOR
+    // ============================================================
+
+    const turmaPermitida = turmas.some(
+      (item) =>
+        String(item.id) === String(turma)
+    );
+
+    if (!turmaPermitida) {
       setErro(
-        "Horário inválido."
+        "Esta turma não está cadastrada para este professor."
       );
       return;
     }
 
-    /*
-     * CONFIRMA SE A TURMA + DISCIPLINA
-     * PERTENCE AO PROFESSOR
-     */
+    // ============================================================
+    // CONFIRMAR QUE A DISCIPLINA PERTENCE AO PROFESSOR
+    // ============================================================
 
-    const possuiPermissao =
-      opcoes.some(
-        (item) =>
-          String(item.turma_id) ===
-            String(turma) &&
-          String(item.disciplina_id) ===
-            String(disciplina)
-      );
+    const disciplinaPermitida = disciplinas.some(
+      (item) =>
+        String(item.id) === String(disciplina)
+    );
 
-    if (!possuiPermissao) {
+    if (!disciplinaPermitida) {
       setErro(
-        "Esta disciplina não está cadastrada para esta turma."
+        "Esta disciplina não está cadastrada para este professor."
       );
       return;
     }
@@ -481,17 +366,19 @@ function Schedule() {
     try {
       setReservando(true);
 
-      /*
-       * ============================================================
-       * VERIFICAR CONFLITO
-       *
-       * Mesmo laboratório
-       * + mesma data
-       * + mesmo horário
-       *
-       * Não importa qual professor seja.
-       * ============================================================
-       */
+      // ==========================================================
+      // VERIFICAR RESERVA EXISTENTE
+      //
+      // REGRA:
+      //
+      // mesmo laboratório
+      // + mesma data
+      // + mesmo horário
+      //
+      // NÃO PODE existir outra reserva.
+      //
+      // Isso vale para qualquer professor.
+      // ==========================================================
 
       const {
         data: reservasExistentes,
@@ -528,58 +415,36 @@ function Schedule() {
         return;
       }
 
-      /*
-       * ============================================================
-       * CRIAR RESERVA
-       * ============================================================
-       */
+      // ==========================================================
+      // CRIAR RESERVA
+      // ==========================================================
 
       const {
         error: reservaError,
       } = await supabase
         .from("reservas")
         .insert({
-          professor_id:
-            professor.id,
-
-          laboratorio_id:
-            laboratorio,
-
-          turma_id:
-            turma,
-
-          disciplina_id:
-            disciplina,
-
-          data:
-            data,
-
+          professor_id: professor.id,
+          laboratorio_id: laboratorio,
+          turma_id: turma,
+          disciplina_id: disciplina,
+          data: data,
           horario_inicio:
             horarioSelecionado.inicio,
-
           horario_fim:
             horarioSelecionado.fim,
-
-          status:
-            "Reservado",
-
-          lembrete_enviado:
-            false,
+          status: "Reservado",
+          lembrete_enviado: false,
         });
 
-      if (reservaError) {
-        /*
-         * Se o banco possuir uma constraint
-         * UNIQUE para laboratório/data/horário,
-         * também tratamos o conflito aqui.
-         */
+      // ==========================================================
+      // TRATAR CONFLITO DO BANCO
+      // ==========================================================
 
-        if (
-          reservaError.code ===
-          "23505"
-        ) {
+      if (reservaError) {
+        if (reservaError.code === "23505") {
           setErro(
-            "Este laboratório acabou de ser reservado por outra pessoa para este dia e horário."
+            "Este laboratório acabou de ser reservado por outro professor para este dia e horário."
           );
           return;
         }
@@ -587,11 +452,9 @@ function Schedule() {
         throw reservaError;
       }
 
-      /*
-       * ============================================================
-       * PEGAR NOMES PARA A MENSAGEM
-       * ============================================================
-       */
+      // ==========================================================
+      // PEGAR NOMES
+      // ==========================================================
 
       const laboratorioSelecionado =
         laboratorios.find(
@@ -601,24 +464,22 @@ function Schedule() {
         );
 
       const turmaSelecionada =
-        turmasDisponiveis.find(
+        turmas.find(
           (item) =>
             String(item.id) ===
             String(turma)
         );
 
       const disciplinaSelecionada =
-        disciplinasDisponiveis.find(
+        disciplinas.find(
           (item) =>
             String(item.id) ===
             String(disciplina)
         );
 
-      /*
-       * ============================================================
-       * SUCESSO
-       * ============================================================
-       */
+      // ==========================================================
+      // MENSAGEM DE SUCESSO
+      // ==========================================================
 
       setMensagem(
         `Reserva realizada com sucesso! ${
@@ -635,9 +496,9 @@ function Schedule() {
         }`
       );
 
-      /*
-       * LIMPAR FORMULÁRIO
-       */
+      // ==========================================================
+      // LIMPAR FORMULÁRIO
+      // ==========================================================
 
       setLaboratorio("");
       setData("");
@@ -659,39 +520,30 @@ function Schedule() {
     }
   }
 
-  /*
-   * ================================================================
-   * CARREGANDO
-   * ================================================================
-   */
+  // ================================================================
+  // CARREGANDO
+  // ================================================================
 
   if (carregando) {
     return (
       <div className="schedule-page">
         <div className="schedule-container">
           <section className="reservation-card">
-
-            <h2>
-              Carregando...
-            </h2>
+            <h2>Carregando...</h2>
 
             <p>
               Estamos preparando seus
-              laboratórios, turmas e
-              disciplinas.
+              laboratórios, turmas e disciplinas.
             </p>
-
           </section>
         </div>
       </div>
     );
   }
 
-  /*
-   * ================================================================
-   * PÁGINA
-   * ================================================================
-   */
+  // ================================================================
+  // PÁGINA
+  // ================================================================
 
   return (
     <div className="schedule-page">
@@ -722,7 +574,9 @@ function Schedule() {
 
       <main className="schedule-container">
 
-        {/* ERRO */}
+        {/* ========================================================
+            ERRO
+        ========================================================= */}
 
         {erro && (
           <div
@@ -739,7 +593,9 @@ function Schedule() {
           </div>
         )}
 
-        {/* SUCESSO */}
+        {/* ========================================================
+            SUCESSO
+        ========================================================= */}
 
         {mensagem && (
           <div
@@ -800,7 +656,7 @@ function Schedule() {
                   Selecione uma turma
                 </option>
 
-                {turmasDisponiveis.map(
+                {turmas.map(
                   (item) => (
                     <option
                       key={item.id}
@@ -812,6 +668,19 @@ function Schedule() {
                 )}
 
               </select>
+
+              {turmas.length === 0 && (
+                <small
+                  style={{
+                    display: "block",
+                    marginTop: "6px",
+                    color: "#b42318",
+                  }}
+                >
+                  Nenhuma turma cadastrada
+                  para este professor.
+                </small>
+              )}
 
             </div>
 
@@ -833,19 +702,13 @@ function Schedule() {
                     e.target.value
                   )
                 }
-                disabled={!turma}
               >
 
                 <option value="">
-                  {!turma
-                    ? "Primeiro selecione uma turma"
-                    : disciplinasDisponiveis.length ===
-                      0
-                    ? "Nenhuma disciplina cadastrada"
-                    : "Selecione uma disciplina"}
+                  Selecione uma disciplina
                 </option>
 
-                {disciplinasDisponiveis.map(
+                {disciplinas.map(
                   (item) => (
                     <option
                       key={item.id}
@@ -862,24 +725,20 @@ function Schedule() {
 
               </select>
 
-              {turma &&
-                disciplinasDisponiveis.length ===
-                  0 && (
-                  <small
-                    style={{
-                      display:
-                        "block",
-                      marginTop:
-                        "6px",
-                      color:
-                        "#b42318",
-                    }}
-                  >
-                    Não existe disciplina
-                    vinculada a esta turma
-                    para este professor.
-                  </small>
-                )}
+              {disciplinas.length ===
+                0 && (
+                <small
+                  style={{
+                    display: "block",
+                    marginTop: "6px",
+                    color: "#b42318",
+                  }}
+                >
+                  Nenhuma disciplina
+                  cadastrada para este
+                  professor.
+                </small>
+              )}
 
             </div>
 
@@ -923,6 +782,20 @@ function Schedule() {
                 )}
 
               </select>
+
+              {laboratorios.length ===
+                0 && (
+                <small
+                  style={{
+                    display: "block",
+                    marginTop: "6px",
+                    color: "#b42318",
+                  }}
+                >
+                  Nenhum laboratório
+                  cadastrado.
+                </small>
+              )}
 
             </div>
 
@@ -1002,8 +875,9 @@ function Schedule() {
               className="reservation-button"
               disabled={
                 reservando ||
-                disciplinasDisponiveis.length ===
-                  0
+                turmas.length === 0 ||
+                disciplinas.length === 0 ||
+                laboratorios.length === 0
               }
             >
               {reservando
@@ -1037,11 +911,8 @@ function Schedule() {
 
           <div className="laboratories-grid">
 
-            {laboratorios.length ===
-              0 ? (
-              <div
-                className="laboratory-card"
-              >
+            {laboratorios.length === 0 ? (
+              <div className="laboratory-card">
                 <p>
                   Nenhum laboratório
                   cadastrado.
